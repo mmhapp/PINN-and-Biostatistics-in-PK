@@ -1,140 +1,110 @@
-# PINN Pharmacokinetics
+# PINN in Pharmacokinetics
 
-**Lääkeaineen pitoisuus kehossa ODE-pohjaisella syväoppimismallilla** · 9/2026
+Physics-informed neural network for one-compartment oral pharmacokinetics · 9/2026
 
-Projekti soveltaa *Physics-Informed Neural Networks* (PINN) -menetelmää farmakokinetiikkaan.
-PINN-verkot (Raissi, Perdikaris & Karniadakis, 2019) upottavat tunnetut differentiaaliyhtälöt
-suoraan koulutuksen tavoitefunktioon, jolloin ennusteet pysyvät fysikaalisesti johdonmukaisina
-myös silloin, kun data on harvaa tai kohinaista. Tausta:
-[MathWorks – PINN](https://www.mathworks.com/discovery/physics-informed-neural-networks.html).
+This project applies *Physics-Informed Neural Networks* (PINNs) to pharmacokinetics. PINNs (Raissi, Perdikaris & Karniadakis, 2019) embed the governing ordinary differential equations directly into the loss function, so the predictions remain physically consistent even with sparse or noisy data. Background: [MathWorks – PINN](https://www.mathworks.com/discovery/physics-informed-neural-networks.html).
 
-## Data
+<div align="center">
+  <img src="results/theoph/fits.png" alt="PINN fits on Theoph" width="80%">
+  <br>
+  <sub>Figure 1: Concentration–time fits for all 12 Theoph subjects (data, PINN, NLS).</sub>
+</div>
 
-**Theoph** – oikea kliininen aineisto: 12 koehenkilöä, kerta-annos oraalista teofylliiniä,
-noin 11 plasmapitoisuusmittausta / henkilö 25 tunnin ajalta. Alkuperä: R:n `datasets`-paketti
-(Boeckmann, Sheiner & Beal, 1994), ladattu
-[Rdatasets](https://github.com/vincentarelbundock/Rdatasets)-arkistosta. Tiedosto on mukana
-(`data/Theoph.csv`); uudelleenlataus: `python download_data.py`.
+---
 
-| Sarake | Merkitys |
-|--------|----------|
-| `Subject` | koehenkilö 1–12 |
-| `Wt` | paino (kg) |
-| `Dose` | annos (mg/kg), kokonaisannos = `Dose · Wt` |
-| `Time` | aika annoksesta (h) |
-| `conc` | teofylliinipitoisuus plasmassa (mg/L) |
+## Dataset
 
-Esikäsittely: rivit `t = 0` poistetaan, koska malli olettaa `C(0) = 0`, mutta osalla henkilöistä
-nollahetken näyte on nollasta poikkeava.
+**Theoph** – real clinical data: 12 subjects, single oral dose of theophylline, ~11 plasma concentration measurements per subject over 25 h. Source: R `datasets` package (Boeckmann, Sheiner & Beal, 1994), obtained from [Rdatasets](https://github.com/vincentarelbundock/Rdatasets). File included as `data/Theoph.csv`; re-download with `python download_data.py`.
 
-Lisäksi `--data synthetic` generoi simuloitua dataa, jonka tosi parametrit tunnetaan.
+| Column   | Meaning                                      |
+|----------|----------------------------------------------|
+| `Subject`| Subject ID 1–12                              |
+| `Wt`     | Body weight (kg)                             |
+| `Dose`   | Dose (mg/kg); total dose = `Dose · Wt`       |
+| `Time`   | Time since dose (h)                          |
+| `conc`   | Plasma theophylline concentration (mg/L)     |
 
-## Malli
+Pre-processing: rows with `t = 0` are removed because the model assumes `C(0) = 0`, while some subjects have a non-zero sample at time zero.
 
-Yhden osaston (one-compartment) malli oraaliselle annokselle:
+`--data synthetic` generates simulated data with known ground-truth parameters.
 
-```
-dAg/dt = -ka · Ag                  Ag(0) = D    (annos suolistossa, mg)
-dC/dt  =  ka · Ag / V  -  ke · C   C(0)  = 0    (pitoisuus plasmassa, mg/L)
-```
+## Model
 
-`ka` = absorptiovakio (1/h), `ke` = eliminaatiovakio (1/h), `V` = jakautumistilavuus (L).
-Jokaiselle koehenkilölle koulutetaan oma PINN, joka oppii `C(t)`:n, piilotilan `Ag(t)` ja
-henkilökohtaiset `ka`, `ke`, `V` (käänteisongelma). Johdannaisina lasketaan `t½`, puhdistuma
-`CL = ke·V`, `tmax` ja `AUC∞`.
-
-### Tavoitefunktio
+One-compartment model for an oral dose:
 
 ```
-L = w_data · MSE( log C_pred , log C_obs )  +  w_phys(ep) · ( ‖r_Ag‖² + ‖r_C‖² )
+dAg/dt = -ka · Ag                  Ag(0) = D    (amount in gut, mg)
+dC/dt  =  ka · Ag / V  -  ke · C   C(0)  = 0    (plasma concentration, mg/L)
 ```
 
-ODE-residuaalit `r_Ag`, `r_C` lasketaan kollokaatiopisteissä `torch.autograd`illa.
+`ka` = absorption rate (1/h), `ke` = elimination rate (1/h), `V` = volume of distribution (L).  
+A separate PINN is trained for each subject; it learns `C(t)`, the latent state `Ag(t)` and the individual parameters `ka`, `ke`, `V` (inverse problem). Derived quantities: half-life `t½`, clearance `CL = ke·V`, `tmax` and `AUC∞`.
 
-### Toteutuksen ratkaisuja (kokeilujen kautta löydetyt)
+Loss:
 
-- **Log-skaalattu aikasyöte** `log(1+t)` ja log-tasaiset kollokaatiopisteet: imeytyminen on
-  nopeaa (alle tunti) verrattuna 25 h havaintoikkunaan.
-- **Pehmeä alkuehto:** `a = 1 + s·N_a`, `c = s·N_c`, `s = 1 − e^(−t)` takaa `Ag(0)=D`, `C(0)=0`.
-  Aiempi muoto `s = t/t_end` pakotti verkon tuottamaan hyvin suuria arvoja ja sovitus juuttui.
-- **Alkuarvaus datasta** (curve peeling): `ke` ja `V` päätellään terminaalivaiheen
-  log-lineaarisesta regressiosta, `ka` aloitetaan nopeana (> `ke`), mikä estää flip-flop-ratkaisun
-  (`ka` ↔ `ke`).
-- **Warm-up:** ensin vain data (10 % epookeista), sitten fysiikkapaino nousee lineaarisesti.
-- **Log-parametrit:** `ka, ke, V` pysyvät positiivisina.
-- **Lognormaali data-loss:** sopii PK-datan kohinarakenteeseen.
+```
+L = w_data · MSE(log C_pred, log C_obs)  +  w_phys(ep) · (‖r_Ag‖² + ‖r_C‖²)
+```
 
-## Asennus ja ajo
+ODE residuals `r_Ag`, `r_C` are evaluated at collocation points via `torch.autograd`.
+
+Implementation choices (found by experiment):
+- Log-scaled time input `log(1+t)` and log-spaced collocation points (absorption is fast relative to the 25 h window).
+- Soft initial condition: `a = 1 + s·N_a`, `c = s·N_c` with `s = 1 − e^(−t)` guarantees `Ag(0)=D`, `C(0)=0`. The earlier form `s = t/t_end` forced the network to produce very large values and the fit stalled.
+- Data-driven initial guess (curve peeling): `ke` and `V` from terminal log-linear regression, `ka` started faster than `ke` to avoid the flip-flop solution.
+- Warm-up: data loss only for the first 10 % of epochs, then physics weight ramps linearly.
+- Log-parameters keep `ka`, `ke`, `V` positive.
+- Log-normal data loss matches the noise structure of PK data.
+
+## Running
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
 
-python pinn_pk.py                       # kaikki 12 Theoph-henkilöä (~5 min CPU:lla)
-python pinn_pk.py --subject 3           # yksi henkilö
-python pinn_pk.py --data synthetic      # simuloitu data
+python pinn_pk.py                       # all 12 Theoph subjects (~5 min on CPU)
+python pinn_pk.py --subject 3           # single subject
+python pinn_pk.py --data synthetic      # synthetic data
 python pinn_pk.py --epochs 10000 --w-phys 30
 ```
 
-Tulokset kansioon `results/<data>/`:
+Outputs go to `results/<data>/`:
 
-| Tiedosto | Sisältö |
-|----------|---------|
-| `fits.png` | kaikkien henkilöiden sovitukset: data, PINN, NLS (ja tosi käyrä synteettisessä) |
-| `<subject>_training.png` | häviö ja parametrien konvergenssi |
-| `parameters.csv` | parametrit ja johdannaissuureet, PINN vs. NLS |
-| `results.json` | täydet tulokset |
+| File                  | Content                                              |
+|-----------------------|------------------------------------------------------|
+| `fits.png`            | All-subject fits (data, PINN, NLS; true curve for synthetic) |
+| `<subject>_training.png` | Loss and parameter trajectories                   |
+| `parameters.csv`       | Parameters & derived quantities, PINN vs NLS         |
+| `results.json`        | Full results                                         |
 
-NLS = klassinen epälineaarinen pienimmän neliösumman sovitus (scipy), vertailukohtana.
+NLS = classical non-linear least squares (scipy), used as reference.
 
-## Tulokset (Theoph, oletusasetukset, seed 42)
+## Results (Theoph, default settings, seed 42)
 
-![fits](results/theoph/fits.png)
+| Subj | Dose (mg) | PINN ka | PINN ke | PINN V | t½ (h) | CL (L/h) | NLS ka | NLS ke | NLS V | R²   |
+|------|-----------|---------|---------|--------|--------|----------|--------|--------|-------|------|
+| 1    | 320       | 1.31    | 0.070   | 26.9   | 9.9    | 1.89     | 1.49   | 0.052  | 29.5  | 0.927|
+| 2    | 319       | 1.08    | 0.136   | 27.4   | 5.1    | 3.74     | 1.27   | 0.105  | 31.0  | 0.797|
+| 3    | 319       | 2.16    | 0.090   | 32.7   | 7.7    | 2.94     | 2.20   | 0.092  | 32.4  | 0.989|
+| 4    | 320       | 0.72    | 0.121   | 26.3   | 5.7    | 3.18     | 0.83   | 0.096  | 29.3  | 0.876|
+| 5    | 320       | 0.82    | 0.128   | 22.4   | 5.4    | 2.87     | 1.02   | 0.089  | 26.6  | 0.799|
+| 6    | 320       | 0.72    | 0.140   | 34.2   | 5.0    | 4.79     | 0.92   | 0.094  | 41.8  | 0.913|
+| 7    | 320       | 0.34    | 0.182   | 21.6   | 3.8    | 3.93     | 0.54   | 0.098  | 32.9  | 0.967|
+| 8    | 319       | 1.27    | 0.099   | 34.6   | 7.0    | 3.44     | 1.44   | 0.083  | 37.6  | 0.911|
+| 9    | 268       | 3.12    | 0.143   | 26.9   | 4.8    | 3.85     | 9.84   | 0.081  | 33.4  | 0.860|
+| 10   | 320       | 0.75    | 0.068   | 26.5   | 10.2   | 1.81     | 0.72   | 0.073  | 25.7  | 0.977|
+| 11   | 320       | 2.61    | 0.132   | 33.2   | 5.3    | 4.37     | 3.79   | 0.096  | 38.3  | 0.970|
+| 12   | 321       | 0.43    | 0.176   | 17.1   | 3.9    | 3.01     | 0.59   | 0.112  | 22.9  | 0.946|
 
-| Hlö | Annos (mg) | PINN ka | PINN ke | PINN V | t½ (h) | CL (L/h) | NLS ka | NLS ke | NLS V | R² |
-|---|---|---|---|---|---|---|---|---|---|---|
-| 1 | 320 | 1.31 | 0.070 | 26.9 | 9.9 | 1.89 | 1.49 | 0.052 | 29.5 | 0.927 |
-| 2 | 319 | 1.08 | 0.136 | 27.4 | 5.1 | 3.74 | 1.27 | 0.105 | 31.0 | 0.797 |
-| 3 | 319 | 2.16 | 0.090 | 32.7 | 7.7 | 2.94 | 2.20 | 0.092 | 32.4 | 0.989 |
-| 4 | 320 | 0.72 | 0.121 | 26.3 | 5.7 | 3.18 | 0.83 | 0.096 | 29.3 | 0.876 |
-| 5 | 320 | 0.82 | 0.128 | 22.4 | 5.4 | 2.87 | 1.02 | 0.089 | 26.6 | 0.799 |
-| 6 | 320 | 0.72 | 0.140 | 34.2 | 5.0 | 4.79 | 0.92 | 0.094 | 41.8 | 0.913 |
-| 7 | 320 | 0.34 | 0.182 | 21.6 | 3.8 | 3.93 | 0.54 | 0.098 | 32.9 | 0.967 |
-| 8 | 319 | 1.27 | 0.099 | 34.6 | 7.0 | 3.44 | 1.44 | 0.083 | 37.6 | 0.911 |
-| 9 | 268 | 3.12 | 0.143 | 26.9 | 4.8 | 3.85 | 9.84 | 0.081 | 33.4 | 0.860 |
-| 10 | 320 | 0.75 | 0.068 | 26.5 | 10.2 | 1.81 | 0.72 | 0.073 | 25.7 | 0.977 |
-| 11 | 320 | 2.61 | 0.132 | 33.2 | 5.3 | 4.37 | 3.79 | 0.096 | 38.3 | 0.970 |
-| 12 | 321 | 0.43 | 0.176 | 17.1 | 3.9 | 3.01 | 0.59 | 0.112 | 22.9 | 0.946 |
+Observations:
+- PINN curves follow the data and the NLS fit closely (R² at observation points shown in the table).
+- On average `V` is ~14 % and `ke` ~39 % different from NLS; PINN tends toward slightly faster elimination and smaller `V`.
+- `ka` is poorly identifiable when absorption-phase observations are scarce (subject 9: NLS ≈ 9.8 ≈ instantaneous absorption, PINN ≈ 3.1).
+- On synthetic data (10 points, 5 % noise) PINN parameter errors were 12–19 % versus ~5 % for NLS. In this simple one-compartment setting PINN is not more accurate than NLS; its advantages appear in more complex models (missing states, nonlinear kinetics, PDEs).
 
-Havainnot:
-- PINN-käyrät seuraavat dataa ja NLS-sovitusta tiiviisti (R² havaintopisteissä ks. taulukko).
-- `V` on keskimäärin ~14 % ja `ke` ~39 % NLS-estimaatista poikkeava. PINN päätyy systemaattisesti
-  hieman nopeampaan eliminaatioon ja pienempään `V`:hen kuin NLS.
-- `ka` on huonosti identifioituva, kun havaintoja absorptiovaiheessa on vähän: henkilö 9 saa
-  NLS:llä `ka ≈ 9.8` (käytännössä välitön imeytyminen), PINN `≈ 3.1`.
-- Synteettisellä datalla (10 pistettä, 5 % kohina) PINN-parametrien virheet olivat 12–19 %,
-  kun NLS:llä ne olivat n. 5 %. Tarkkuudessa PINN ei siis ole NLS:ää parempi tässä pienessä
-  yhden osaston ongelmassa; sen edut näkyvät monimutkaisemmissa malleissa (puuttuvat tilat,
-  epälineaarinen kinetiikka, PDE:t).
+## Limitations
 
-## Rajoitukset
-
-- Yksilökohtainen sovitus ~10 pisteellä on heikosti määrätty; parametrien välillä on korrelaatiota.
-- Vain yksi siemen ajettu; tuloksissa on satunnaisvaihtelua.
-- Hyperparametrit (`--w-phys`, `--lr-params`, `--epochs`) vaikuttavat tuloksiin; L-BFGS-viimeistely
-  todennäköisesti tarkentaisi estimaatteja.
-- Opetus- ja tutkimuskäyttöön. **Ei kliiniseen annostukseen.**
-
-## Laajennusideat
-
-- Populaatio-PK (hierarkkinen malli kaikille 12 henkilölle yhdessä, painon kovariaatti)
-- Kahden osaston malli, usean annoksen ohjelmat
-- Michaelis–Menten-eliminaatio
-- Epävarmuuden arviointi (ensemble, Bayes-PINN)
-- L-BFGS-hienosäätö Adam-vaiheen jälkeen
-
-## Viitteet
-
-- Raissi, Perdikaris, Karniadakis (2019). *Physics-informed neural networks.* J. Comput. Phys. 378, 686–707.
-- Boeckmann, Sheiner, Beal (1994). *NONMEM Users Guide Part V.* (Theoph-aineisto)
-- [MathWorks: Physics-Informed Neural Networks](https://www.mathworks.com/discovery/physics-informed-neural-networks.html)
+- Individual fits with ~10 points are weakly determined; parameters are correlated.
+- Only one random seed was run; results contain stochastic variation.
+- Hyper-parameters (`--w-phys`, `--lr-params`, `--epochs`) affect the estimates; an L-BFGS refinement after Adam would likely improve them.
+- For research and teaching only. **Not for clinical dosing.**
