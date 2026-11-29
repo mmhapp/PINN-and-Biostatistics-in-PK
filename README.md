@@ -1,8 +1,6 @@
 # PINN in Pharmacokinetics
 
-Physics-informed neural network for one-compartment oral pharmacokinetics · 9/2026
-
-This project applies *Physics-Informed Neural Networks* (PINNs) to pharmacokinetics. PINNs (Raissi, Perdikaris & Karniadakis, 2019) embed the governing ordinary differential equations directly into the loss function, so the predictions remain physically consistent even with sparse or noisy data. Background: [MathWorks – PINN](https://www.mathworks.com/discovery/physics-informed-neural-networks.html).
+This project applies Physics-Informed Neural Networks (PINN) to pharmacokinetics. PINNs embed the governing ordinary differential equations directly into the loss function, so the predictions remain physically consistent even with sparse or noisy data ([MathWorks](https://www.mathworks.com/discovery/physics-informed-neural-networks.html)).
 
 <div align="center">
   <img src="results/theoph/fits.png" alt="PINN fits on Theoph" width="80%">
@@ -14,7 +12,7 @@ This project applies *Physics-Informed Neural Networks* (PINNs) to pharmacokinet
 
 ## Dataset
 
-**Theoph** – real clinical data: 12 subjects, single oral dose of theophylline, ~11 plasma concentration measurements per subject over 25 h. Source: R `datasets` package (Boeckmann, Sheiner & Beal, 1994), obtained from [Rdatasets](https://github.com/vincentarelbundock/Rdatasets). File included as `data/Theoph.csv`; re-download with `python download_data.py`.
+Real clinical data (Theoph) includes 12 subjects, single oral dose of theophylline, ~11 plasma concentration measurements per subject over 25 h. ([Source](https://github.com/vincentarelbundock/Rdatasets) – Boeckmann, Sheiner & Beal, 1994). File included as `data/Theoph.csv`; re-download with `python download_data.py`. Pre-processing: rows with `t = 0` are removed because the model assumes `C(0) = 0`, while some subjects have a non-zero sample at time zero. `--data synthetic` generates simulated data with known ground-truth parameters.
 
 | Column   | Meaning                                      |
 |----------|----------------------------------------------|
@@ -24,27 +22,18 @@ This project applies *Physics-Informed Neural Networks* (PINNs) to pharmacokinet
 | `Time`   | Time since dose (h)                          |
 | `conc`   | Plasma theophylline concentration (mg/L)     |
 
-Pre-processing: rows with `t = 0` are removed because the model assumes `C(0) = 0`, while some subjects have a non-zero sample at time zero.
-
-`--data synthetic` generates simulated data with known ground-truth parameters.
-
 ## Model
 
 One-compartment model for an oral dose:
 
-```
-dAg/dt = -ka · Ag                  Ag(0) = D    (amount in gut, mg)
-dC/dt  =  ka · Ag / V  -  ke · C   C(0)  = 0    (plasma concentration, mg/L)
-```
+`dAg/dt = -ka · Ag, Ag(0) = D (amount in gut, mg)`
 
-`ka` = absorption rate (1/h), `ke` = elimination rate (1/h), `V` = volume of distribution (L).  
+`dC/dt  =  ka · Ag / V  -  ke · C, C(0)  = 0 (plasma concentration, mg/L)`
+
+Where `ka` = absorption rate (1/h), `ke` = elimination rate (1/h), `V` = volume of distribution (L).  
 A separate PINN is trained for each subject; it learns `C(t)`, the latent state `Ag(t)` and the individual parameters `ka`, `ke`, `V` (inverse problem). Derived quantities: half-life `t½`, clearance `CL = ke·V`, `tmax` and `AUC∞`.
 
-Loss:
-
-```
-L = w_data · MSE(log C_pred, log C_obs)  +  w_phys(ep) · (‖r_Ag‖² + ‖r_C‖²)
-```
+Loss is calculated as  `L = w_data · MSE(log C_pred, log C_obs)  +  w_phys(ep) · (‖r_Ag‖² + ‖r_C‖²)`.
 
 ODE residuals `r_Ag`, `r_C` are evaluated at collocation points via `torch.autograd`.
 
@@ -58,17 +47,14 @@ Implementation choices (found by experiment):
 
 ## Running
 
-```bash
+```
 python -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
-
 python pinn_pk.py                       # all 12 Theoph subjects (~5 min on CPU)
 python pinn_pk.py --subject 3           # single subject
 python pinn_pk.py --data synthetic      # synthetic data
 python pinn_pk.py --epochs 10000 --w-phys 30
 ```
-
-Outputs go to `results/<data>/`:
 
 | File                  | Content                                              |
 |-----------------------|------------------------------------------------------|
@@ -77,9 +63,7 @@ Outputs go to `results/<data>/`:
 | `parameters.csv`       | Parameters & derived quantities, PINN vs NLS         |
 | `results.json`        | Full results                                         |
 
-NLS = classical non-linear least squares (scipy), used as reference.
-
-## Results (Theoph, default settings, seed 42)
+Results (Theoph, default settings, seed 42):
 
 | Subj | Dose (mg) | PINN ka | PINN ke | PINN V | t½ (h) | CL (L/h) | NLS ka | NLS ke | NLS V | R²   |
 |------|-----------|---------|---------|--------|--------|----------|--------|--------|-------|------|
@@ -101,10 +85,6 @@ Observations:
 - On average `V` is ~14 % and `ke` ~39 % different from NLS; PINN tends toward slightly faster elimination and smaller `V`.
 - `ka` is poorly identifiable when absorption-phase observations are scarce (subject 9: NLS ≈ 9.8 ≈ instantaneous absorption, PINN ≈ 3.1).
 - On synthetic data (10 points, 5 % noise) PINN parameter errors were 12–19 % versus ~5 % for NLS. In this simple one-compartment setting PINN is not more accurate than NLS; its advantages appear in more complex models (missing states, nonlinear kinetics, PDEs).
-
-## Limitations
-
 - Individual fits with ~10 points are weakly determined; parameters are correlated.
 - Only one random seed was run; results contain stochastic variation.
 - Hyper-parameters (`--w-phys`, `--lr-params`, `--epochs`) affect the estimates; an L-BFGS refinement after Adam would likely improve them.
-- For research and teaching only. **Not for clinical dosing.**
