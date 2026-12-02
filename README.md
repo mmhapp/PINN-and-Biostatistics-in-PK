@@ -88,3 +88,34 @@ Observations:
 - Individual fits with ~10 points are weakly determined; parameters are correlated.
 - Only one random seed was run; results contain stochastic variation.
 - Hyper-parameters (`--w-phys`, `--lr-params`, `--epochs`) affect the estimates; an L-BFGS refinement after Adam would likely improve them.
+
+! lisää dashboard ja biostatistics
+
+Molemmat täydentävät `PINN in Pharmacokinetics` -projektia luontevasti, kun ne rajataan selkeästi tukemaan mallinnusta ja tulosten tulkintaa.
+
+---
+
+### 1. Dashboard (tulosten ja mallin visualisointi)
+
+Tällä hetkellä projektissa syntyy kuvia (`fits.png`, `<subject>_training.png`) sekä `parameters.csv` ja `results.json`. Interaktiivinen dashboard (esim. **Streamlit**, **Dash** tai **Gradio**) tekee tuloksista helpommin tarkasteltavia:
+
+* **Koehenkilökohtainen tarkastelu (`Subject 1–12`):** pitoisuus–aika-käyrät (havainnot, PINN, NLS), suoliston lääkemäärän latentti tila `Ag(t)` sekä `t½`, `CL`, `tmax` ja `AUC∞`.
+* **PINN vs. NLS -vertailu:** hajontakuvat ja prosenttierot parametreille (`ka`, `ke`, `V`, `CL`, `t½`) sekä `R²`-arvot.
+* **Hyperparametrien ja synteettisen datan vertailu:** eri ajojen (`--w-phys`, `--epochs`, `--data synthetic`) tulosten rinnakkainen vertailu.
+
+---
+
+### 2. Biostatistics (tilastollinen arviointi farmakokinetiikassa)
+
+Taulukon havainnot (`V` ~14 % ero, `ke` ~39 % ero, heikko identifioituvuus pienellä otoksella, flip-flop-riski, satunnaisvaihtelu) ovat suoraan biostatistiikkaa ja farmakometristä arviointia:
+
+* **Harha ja tarkkuus:** bias, RMSE / MAPE synteettisessä datassa (kun todelliset parametrit tunnetaan) sekä **Bland–Altman**-kuvaajat ja **CCC** (Concordance Correlation Coefficient) PINN- ja NLS-estimaattien välille.
+* **Populaatio- ja yksilötason vaihtelu:** geometriset keskiarvot (GMR), variaatiokertoimet (`CV%`) sekä **log-normaalien** parametrien ja johdettujen suureiden (`AUC∞`, `CL`, `t½`) luottamusvälit.
+* **Epävarmuus ja identifioituvuus:** useiden satunnaissiementen (`seed`) hajonta, parametriestimaattien korrelaatiot sekä bootstrap- tai profiilitarkastelut niukalla näytemäärällä (~10–11 pistettä/henkilö).
+
+---
+
+### 3. Miten ne kannattaa sijoittaa projektiin?
+
+* **Erillisinä moduuleina saman repon sisällä** (esim. `dashboard/` ja `biostatistics/`): pitää pääskriptin `pinn_pk.py` selkeänä ja tekee kokonaisuudesta monipuolisemman ilman, että README paisuu hallitsemattomasti.
+* **Osana nimeä ja teknologiapinoa:** jos haluat tuoda ne esiin otsikossa tai pinossa, esim. `PINN in Pharmacokinetics | Python, Streamlit, SciPy` (tai `... Biostatistics & Dashboard`).
