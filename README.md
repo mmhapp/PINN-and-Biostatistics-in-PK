@@ -93,9 +93,6 @@ Molemmat täydentävät `PINN in Pharmacokinetics` -projektia luontevasti, kun n
 
 ---
 
-! Notes
-- lisää dashboard ja R-biostatistics
-
 ### 1. Dashboard (tulosten ja mallin visualisointi)
 
 Tällä hetkellä projektissa syntyy kuvia (`fits.png`, `<subject>_training.png`) sekä `parameters.csv` ja `results.json`. Interaktiivinen dashboard (esim. **Streamlit**, **Dash** tai **Gradio**) tekee tuloksista helpommin tarkasteltavia:
