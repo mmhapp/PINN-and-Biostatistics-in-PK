@@ -89,11 +89,12 @@ Observations:
 - Only one random seed was run; results contain stochastic variation.
 - Hyper-parameters (`--w-phys`, `--lr-params`, `--epochs`) affect the estimates; an L-BFGS refinement after Adam would likely improve them.
 
-! lisää dashboard ja biostatistics
-
 Molemmat täydentävät `PINN in Pharmacokinetics` -projektia luontevasti, kun ne rajataan selkeästi tukemaan mallinnusta ja tulosten tulkintaa.
 
 ---
+
+! Notes
+- lisää dashboard ja R-biostatistics
 
 ### 1. Dashboard (tulosten ja mallin visualisointi)
 
