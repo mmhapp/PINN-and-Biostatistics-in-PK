@@ -1,4 +1,4 @@
-# PINN in Pharmacokinetics
+# PINN and Biostatistics in PK
 
 This project applies Physics-Informed Neural Networks (PINN) to pharmacokinetics. PINNs embed the governing ordinary differential equations directly into the loss function, so the predictions remain physically consistent even with sparse or noisy data ([MathWorks](https://www.mathworks.com/discovery/physics-informed-neural-networks.html)).
 
