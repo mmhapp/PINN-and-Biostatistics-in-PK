@@ -18,11 +18,47 @@ if (anyDuplicated(raw[c("subject", "method")])) stop("Duplicate subject/method r
 
 parameters <- c("ka", "ke", "V", "t_half_h", "CL_L_per_h", "tmax_h", "AUC_inf")
 set.seed(2026)
-n_boot <- 5000L
-boot_ci <- function(x, statistic = mean, n = n_boot) {
-  if (length(x) < 2L) return(c(NA_real_, NA_real_))
-  vals <- replicate(n, statistic(sample(x, replace = TRUE)))
-  unname(quantile(vals, c(.025, .975), na.rm = TRUE))
+# Bayesian normal model for paired log ratios d = log(PINN / NLS):
+# d_i | mu, sigma^2 ~ Normal(mu, sigma^2)
+# mu | sigma^2 ~ Normal(0, sigma^2 / kappa0), sigma^2 ~ Inv-Gamma(a0, b0).
+# Gibbs sampling uses conjugate full conditionals. Prior is deliberately broad;
+# inspect prior sensitivity before interpreting results as clinical evidence.
+n_iter <- 30000L
+n_warmup <- 5000L
+kappa0 <- 0.01
+a0 <- 2
+b0 <- 0.5
+bayes_log_ratio <- function(x) {
+  n <- length(x)
+  if (n < 2L) return(NULL)
+  mu <- mean(x)
+  sigma2 <- var(x)
+  draws <- matrix(NA_real_, nrow = n_iter, ncol = 2L,
+                  dimnames = list(NULL, c("mu", "sigma2")))
+  for (iteration in seq_len(n_iter)) {
+    kappa_n <- kappa0 + n
+    mu_n <- n * mean(x) / kappa_n
+    mu <- rnorm(1L, mu_n, sqrt(sigma2 / kappa_n))
+    shape <- a0 + (n + 1) / 2
+    scale <- b0 + (sum((x - mu)^2) + kappa0 * mu^2) / 2
+    sigma2 <- 1 / rgamma(1L, shape = shape, rate = scale)
+    draws[iteration, ] <- c(mu, sigma2)
+  }
+  draws <- draws[seq.int(n_warmup + 1L, n_iter), , drop = FALSE]
+  mu_draws <- draws[, "mu"]
+  gmr_draws <- exp(mu_draws)
+  data.frame(
+    bayes_log_ratio_mean = mean(mu_draws),
+    bayes_log_ratio_median = median(mu_draws),
+    bayes_log_ratio_CrI95_low = unname(quantile(mu_draws, .025)),
+    bayes_log_ratio_CrI95_high = unname(quantile(mu_draws, .975)),
+    bayes_GMR_median = median(gmr_draws),
+    bayes_GMR_CrI95_low = unname(quantile(gmr_draws, .025)),
+    bayes_GMR_CrI95_high = unname(quantile(gmr_draws, .975)),
+    posterior_probability_PINN_higher = mean(mu_draws > 0),
+    posterior_probability_GMR_in_0.80_1.25 = mean(gmr_draws >= .80 & gmr_draws <= 1.25),
+    posterior_sigma_median = median(sqrt(draws[, "sigma2"]))
+  )
 }
 ccc <- function(x, y) {
   vx <- var(x); vy <- var(y)
@@ -44,22 +80,19 @@ for (parameter in parameters) {
   # Agreement is assessed on log scale, suitable for positive PK parameters.
   log_ratio <- log(wide$pinn / wide$nls)
   mean_log_ratio <- mean(log_ratio)
-  ratio_ci <- boot_ci(log_ratio)
   sd_log_ratio <- sd(log_ratio)
   log_lo <- mean_log_ratio - 1.96 * sd_log_ratio
   log_hi <- mean_log_ratio + 1.96 * sd_log_ratio
-  paired <- if (nrow(wide) >= 2L) t.test(log(wide$pinn), log(wide$nls), paired = TRUE) else NULL
-  wilcox_p <- if (nrow(wide) >= 2L && any(log_ratio != 0)) suppressWarnings(wilcox.test(log(wide$pinn), log(wide$nls), paired = TRUE, exact = FALSE)$p.value) else NA_real_
+  posterior <- bayes_log_ratio(log_ratio)
 
   rows[[length(rows) + 1L]] <- data.frame(
     parameter = parameter, n_subjects = nrow(wide),
     PINN_geomean = exp(mean(log(wide$pinn))), NLS_geomean = exp(mean(log(wide$nls))),
-    GMR_PINN_to_NLS = exp(mean_log_ratio), GMR_CI95_low = exp(ratio_ci[1]), GMR_CI95_high = exp(ratio_ci[2]),
+    observed_GMR_PINN_to_NLS = exp(mean_log_ratio),
     mean_log_bias = mean_log_ratio, RMSE_absolute = sqrt(mean((wide$pinn - wide$nls)^2)),
     CCC_raw_scale = ccc(wide$pinn, wide$nls),
     Bland_Altman_ratio_lower = exp(log_lo), Bland_Altman_ratio_upper = exp(log_hi),
-    paired_log_t_p = if (is.null(paired)) NA_real_ else paired$p.value,
-    paired_log_wilcoxon_p = wilcox_p,
+    posterior,
     stringsAsFactors = FALSE
   )
   plot_data[[parameter]] <- data.frame(parameter = parameter, log_mean = (log(wide$pinn) + log(wide$nls)) / 2, log_ratio = log_ratio)

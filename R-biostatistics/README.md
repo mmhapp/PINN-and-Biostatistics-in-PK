@@ -1,6 +1,6 @@
 # R-biostatistics
 
-`analyze_pk.R` performs paired agreement and difference analyses for PINN and NLS subject estimates. It uses base R only and reads the project `parameters.csv` by default.
+`analyze_pk.R` now performs **Bayesian inference** for paired PINN/NLS subject estimates. It models each positive parameter's log ratio, `log(PINN / NLS)`, across subjects with a normal likelihood and a conjugate Normal–Inverse-Gamma prior. Gibbs sampling draws the population log ratio and between-subject variability. The script uses base R only.
 
 Run from this directory:
 
@@ -8,15 +8,17 @@ Run from this directory:
 Rscript analyze_pk.R ../parameters.csv .
 ```
 
-Or provide any compatible results CSV and an output directory:
+Or provide an input CSV and output folder:
 
 ```bash
 Rscript analyze_pk.R /path/to/parameters.csv /path/to/output
 ```
 
+The CSV needs paired `pinn` and `nls` rows per subject and the columns documented in `analyze_pk.R`.
+
 Outputs:
 
-- `pk_agreement_statistics.csv`: per-parameter sample count, geometric means and PINN/NLS geometric mean ratio with subject bootstrap 95% confidence interval, absolute RMSE, concordance correlation coefficient, log-scale Bland–Altman ratio limits, and paired log-scale t-test and Wilcoxon p-values.
-- `pk_bland_altman_log_ratio.png`: Bland–Altman plots on log ratio scale, including mean bias and 95% limits of agreement.
+- `pk_agreement_statistics.csv`: Bayesian posterior mean/median and 95% credible interval for the log ratio and PINN/NLS geometric mean ratio (GMR); posterior probability PINN is higher; posterior probability GMR lies within 0.80–1.25; and posterior between-subject SD. It also includes descriptive GMR, absolute RMSE, concordance correlation coefficient, and log-scale Bland–Altman limits of agreement.
+- `pk_bland_altman_log_ratio.png`: observed subject-level Bland–Altman plots on the log ratio scale.
 
-The paired tests assess mean proportional difference across subjects; CCC and Bland–Altman limits assess agreement. Estimates from one dataset are not independent validation, and p-values do not establish clinical interchangeability. Synthetic truth-based bias/RMSE evaluation requires a CSV that includes the known truth values and should be analyzed separately.
+The prior is broad and specified in the script (`kappa0 = 0.01`, `a0 = 2`, `b0 = 0.5`); conclusions should be checked for sensitivity to these choices. The 0.80–1.25 interval is a descriptive practical-equivalence region, not a claim that regulatory bioequivalence criteria apply to these model-estimate comparisons. Subject estimates come from one dataset and do not provide independent validation.
