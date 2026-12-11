@@ -26,7 +26,7 @@ Real clinical data ([Theoph](https://github.com/vincentarelbundock/Rdatasets)) i
 
 A one-compartment model with first-order absorption and elimination as
  
-$\frac{dA_g}{dt} = -k_a A_g, \quad A_g(0) = D$, and 
+$\frac{dA_g}{dt} = -k_a A_g, \quad A_g(0) = D$ and 
  
 $\frac{dC}{dt} = \frac{k_a A_g}{V} - k_e C, \quad C(0) = 0$.
 
