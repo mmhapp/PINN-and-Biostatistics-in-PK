@@ -62,7 +62,15 @@ The data term is computed on the log scale, which corresponds to a log-normal er
  
 $\log C_{\text{obs}}(t_j) = \log C(t_j) + \varepsilon_j, \quad \varepsilon_j \sim \mathcal{N}(0, \sigma^2)$.
 
-Log-scaled input and collocation points: the network input is $\tau = \log(1+t)$, and collocation points are log-spaced, because absorption is fast relative to the 25 h window. Soft initial condition: with $s = 1 - e^{-t}$, the outputs are $a = 1 + s\,N_a, \quad c = s\,N_c,$ where $N_a$, $N_c$ are network outputs and $a$ is the normalised gut amount. This guarantees $A_g(0)=D$ and $C(0)=0$. The earlier form $s = t/t_{\text{end}}$ forced the network to produce very large values and the fit stalled. Data-driven initial guess (curve peeling): $k_e$ and $V$ come from a terminal log-linear regression. $k_a$ is started faster than $k_e$ to avoid the flip-flop solution ($k_a \leftrightarrow k_e$ swapped). Warm-up: only the data loss is used for the first 10 % of epochs. After that $w_{\text{phys}}$ ramps up linearly. Positivity: parameters are learned on the log scale, so $k_a, k_e, V > 0$: $k_a = e^{\theta_a}, \quad k_e = e^{\theta_e}, \quad V = e^{\theta_V}$.
+Log-scaled input and collocation points: the network input is $\tau = \log(1+t)$, and collocation points are log-spaced, because absorption is fast relative to the 25 h window.
+
+Soft initial condition: with $s = 1 - e^{-t}$, the outputs are $a = 1 + s\,N_a, \quad c = s\,N_c,$ where $N_a$, $N_c$ are network outputs and $a$ is the normalised gut amount. This guarantees $A_g(0)=D$ and $C(0)=0$. The earlier form $s = t/t_{\text{end}}$ forced the network to produce very large values and the fit stalled.
+
+Data-driven initial guess (curve peeling): $k_e$ and $V$ come from a terminal log-linear regression. $k_a$ is started faster than $k_e$ to avoid the flip-flop solution ($k_a \leftrightarrow k_e$ swapped).
+
+Warm-up: only the data loss is used for the first 10 % of epochs. After that $w_{\text{phys}}$ ramps up linearly.
+
+Positivity: parameters are learned on the log scale, so $k_a, k_e, V > 0$: $k_a = e^{\theta_a}, \quad k_e = e^{\theta_e}, \quad V = e^{\theta_V}$.
 
 ## Running
 
@@ -142,7 +150,7 @@ Agreement between PINN and NLS: Bland–Altman plots with limits of agreement $\
 
 $\text{CCC} = \frac{2\rho\,\sigma_x\sigma_y}{\sigma_x^2 + \sigma_y^2 + (\mu_x - \mu_y)^2}$.
   
-Population-level variability: geometric means, geometric mean ratios (GMR), and for log-normally distributed parameters ($\log\theta \sim \mathcal{N}(\mu, \sigma^2)$) as
+Population-level variability: geometric means, geometric mean ratios (GMR), and for log-normally distributed parameters as
 
 $\text{CV}\% = 100\sqrt{e^{\sigma^2} - 1}$ together with confidence intervals for $CL$, $t_{1/2}$ and $\mathrm{AUC}_\infty$.
 
