@@ -2,8 +2,8 @@
 
 This project applies Physics-Informed Neural Networks (PINN) to pharmacokinetics. PINNs embed the governing ordinary differential equations directly into the loss function, so the predictions remain physically consistent even with sparse or noisy data ([MathWorks](https://www.mathworks.com/discovery/physics-informed-neural-networks.html)).
 
-<div align="center">
-  <img src="results/theoph/fits.png" alt="PINN fits on Theoph" width="80%">
+<div align="left">
+  <img src="results/theoph/fits.png" alt="PINN fits on Theoph" width="50%">
   <br>
   <sub>Figure 1: Concentration–time fits for all 12 Theoph subjects (data, PINN, NLS).</sub>
 </div>
@@ -12,7 +12,7 @@ This project applies Physics-Informed Neural Networks (PINN) to pharmacokinetics
 
 ## Dataset
 
-Real clinical data (Theoph) includes 12 subjects, single oral dose of theophylline, ~11 plasma concentration measurements per subject over 25 h. ([Source](https://github.com/vincentarelbundock/Rdatasets) – Boeckmann, Sheiner & Beal, 1994). File included as `data/Theoph.csv`; re-download with `python download_data.py`. Pre-processing: rows with `t = 0` are removed because the model assumes `C(0) = 0`, while some subjects have a non-zero sample at time zero. `--data synthetic` generates simulated data with known ground-truth parameters.
+Real clinical data ([Theoph](https://github.com/vincentarelbundock/Rdatasets) includes 12 subjects, single oral dose of theophylline, 11 plasma concentration measurements per subject over 25 h. File included as `data/Theoph.csv` – re-download with `python download_data.py`. Pre-processing: rows with $t=0$ are removed because the model assumes $C(0)=0$, while some subjects have a non-zero sample at time zero. `--data synthetic` generates simulated data with known ground-truth parameters.
 
 | Column   | Meaning                                      |
 |----------|----------------------------------------------|
@@ -26,7 +26,7 @@ Real clinical data (Theoph) includes 12 subjects, single oral dose of theophylli
 
 One-compartment model for an oral dose:
 
-`dAg/dt = -ka · Ag, Ag(0) = D (amount in gut, mg)`
+$dAg/dt = -ka · Ag, Ag(0) = D (amount in gut, mg)$
 
 `dC/dt  =  ka · Ag / V  -  ke · C, C(0)  = 0 (plasma concentration, mg/L)`
 
